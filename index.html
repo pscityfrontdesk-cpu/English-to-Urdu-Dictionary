@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Super Dictionary</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: white; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .container { background: #1e293b; padding: 30px; border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); width: 90%; max-width: 450px; text-align: center; }
+        
+        /* Mode Switcher Styling */
+        .mode-box { background: #334155; padding: 10px; border-radius: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+        .mode-text { font-weight: bold; color: #38bdf8; }
+        .switch-btn { background: #38bdf8; border: none; color: #0f172a; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: bold; }
+
+        input { width: 100%; padding: 15px; border-radius: 12px; border: 2px solid #334155; background: #0f172a; color: white; font-size: 18px; margin-bottom: 15px; box-sizing: border-box; outline: none; }
+        input:focus { border-color: #38bdf8; }
+        
+        .main-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        button.action-btn { padding: 12px; border-radius: 12px; border: none; cursor: pointer; font-weight: bold; font-size: 15px; transition: 0.3s; }
+        .btn-search { background: #22c55e; color: white; }
+        .btn-camera { background: #ef4444; color: white; }
+        
+        /* Camera UI */
+        #camArea { display: none; margin-top: 15px; background: #000; border-radius: 12px; overflow: hidden; }
+        video { width: 100%; display: block; }
+        
+        /* Result UI */
+        #resultBox { display: none; margin-top: 25px; padding: 20px; background: #334155; border-radius: 15px; border-top: 4px solid #38bdf8; }
+        .urdu-text { font-size: 35px; display: block; margin: 10px 0; color: #38bdf8; }
+        .eng-text { font-size: 28px; color: #f8fafc; }
+        
+        .loading { display: none; color: #fbbf24; margin: 10px 0; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🚀 AI Mega Dictionary</h2>
+
+    <div class="mode-box">
+        <span class="mode-text" id="modeLabel">English ➔ Urdu</span>
+        <button class="switch-btn" onclick="toggleMode()">🔄 Switch Mode</button>
+    </div>
+
+    <input type="text" id="userInput" placeholder="Yahan likhein...">
+    
+    <div class="main-btns">
+        <button class="action-btn btn-search" onclick="startTranslation()">Translate</button>
+        <button class="action-btn btn-camera" onclick="openCamera()">📷 Camera</button>
+    </div>
+
+    <div id="camArea">
+        <video id="video" autoplay playsinline></video>
+        <button onclick="takeSnap()" style="width:100%; padding:10px; background:#fff; border:none; font-weight:bold;">Capture Text</button>
+    </div>
+
+    <p id="loader" class="loading">Processing...</p>
+
+    <div id="resultBox">
+        <small id="inputDisplay" style="color: #94a3b8;"></small>
+        <div id="outputDisplay"></div>
+        <button onclick="playVoice()" style="background:none; border:none; font-size:24px; cursor:pointer; margin-top:10px;">🔊</button>
+    </div>
+</div>
+
+<canvas id="canvas" style="display:none;"></canvas>
+
+<script>
+    let isEnToUr = true;
+    let stream = null;
+    let lastTranslation = "";
+
+    function toggleMode() {
+        isEnToUr = !isEnToUr;
+        const label = document.getElementById("modeLabel");
+        const input = document.getElementById("userInput");
+        
+        if (isEnToUr) {
+            label.innerText = "English ➔ Urdu";
+            input.placeholder = "Type English word...";
+            input.style.direction = "ltr";
+        } else {
+            label.innerText = "Urdu ➔ English";
+            input.placeholder = "اردو لکھیں...";
+            input.style.direction = "rtl";
+        }
+    }
+
+    async function startTranslation(textToUse = null) {
+        const val = textToUse || document.getElementById("userInput").value.trim();
+        if (!val) return;
+
+        document.getElementById("loader").style.display = "block";
+        document.getElementById("resultBox").style.display = "none";
+
+        const pair = isEnToUr ? "en|ur" : "ur|en";
+        
+        try {
+            const res = await fetch(`https://api.mymemory.translated.net/get?q=${val}&langpair=${pair}`);
+            const data = await res.json();
+            lastTranslation = data.responseData.translatedText;
+
+            document.getElementById("loader").style.display = "none";
+            document.getElementById("resultBox").style.display = "block";
+            document.getElementById("inputDisplay").innerText = val;
+            
+            // Design output based on mode
+            const outputDiv = document.getElementById("outputDisplay");
+            if (isEnToUr) {
+                outputDiv.innerHTML = `<span class="urdu-text">${lastTranslation}</span>`;
+            } else {
+                outputDiv.innerHTML = `<span class="eng-text">${lastTranslation}</span>`;
+            }
+
+        } catch (e) {
+            alert("Internet error!");
+            document.getElementById("loader").style.display = "none";
+        }
+    }
+
+    async function openCamera() {
+        document.getElementById("camArea").style.display = "block";
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        document.getElementById("video").srcObject = stream;
+    }
+
+    function takeSnap() {
+        const video = document.getElementById("video");
+        const canvas = document.getElementById("canvas");
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext("2d").drawImage(video, 0, 0);
+        
+        document.getElementById("loader").innerText = "Reading Image (OCR)...";
+        document.getElementById("loader").style.display = "block";
+
+        Tesseract.recognize(canvas.toDataURL(), 'eng').then(({ data: { text } }) => {
+            const word = text.trim().split(/\s+/)[0]; 
+            document.getElementById("userInput").value = word;
+            stopCam();
+            startTranslation(word);
+        });
+    }
+
+    function stopCam() {
+        if (stream) stream.getTracks().forEach(t => t.stop());
+        document.getElementById("camArea").style.display = "none";
+    }
+
+    function playVoice() {
+        const text = isEnToUr ? document.getElementById("inputDisplay").innerText : lastTranslation;
+        const speech = new SpeechSynthesisUtterance(text);
+        speech.lang = 'en-US';
+        window.speechSynthesis.speak(speech);
+    }
+</script>
+
+</body>
+</html>
